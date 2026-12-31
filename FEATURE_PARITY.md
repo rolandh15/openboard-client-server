@@ -17,7 +17,9 @@ core (`core/`) sits underneath all three.
 Method: derived from source (all Swift files in `mac/Sources/OpenBoard/`, all C# under
 `windows/src/`, all Rust under `linux/src/`, plus `core/src/store.rs`, `core/src/ffi.rs`,
 `core/src/agent.rs`, `core/src/connector/`), 2026-12-12, then re-audited cell by cell
-against the code the same day, and again on 2026-12-29. There are no TODO/stub implementations
+against the code the same day, again on 2026-12-29, and again on 2026-12-31 for the
+client–server board row (serve/connect/sync are GUI surfaces in all three apps now —
+CLIENT_SERVER.md). There are no TODO/stub implementations
 in any app; every ❌ below is an absent feature, not a broken one.
 
 ## Summary
@@ -27,9 +29,9 @@ symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
-| macOS | 113 | 17 | 21 | 151 |
-| Windows | 112 | 22 | 17 | 151 |
-| Linux | 39 | 57 | 55 | 151 |
+| macOS | 114 | 17 | 20 | 151 |
+| Windows | 113 | 22 | 16 | 151 |
+| Linux | 40 | 57 | 54 | 151 |
 
 Headline gaps:
 
@@ -255,7 +257,7 @@ Headline gaps:
 | CLI available from shipped install | ✅ app binary itself, via `Contents/Helpers/openboard` symlink | ◐ separate `bin\openboard.exe`; GUI ignores its own argv | ✅ same binary: any argument runs the CLI |
 | MCP server (`openboard mcp`) | ✅ same binary | ✅ `bin\openboard.exe mcp`; Settings buttons copy Windows + WSL commands | ✅ same binary |
 | Sync feed `changes` / `apply` / `batch` | ❌ GUI · ✅ CLI | ❌ GUI · ✅ CLI | ❌ GUI · ✅ CLI |
-| Client–server board: `serve`, `connect`, `sync` (`CLIENT_SERVER.md`) | ❌ GUI · ✅ CLI | ❌ GUI · ✅ CLI | ❌ GUI · ✅ CLI |
+| Client–server board: `serve`, `connect`, `sync` (`CLIENT_SERVER.md`) | ✅ GUI · ✅ CLI | ✅ GUI · ✅ CLI | ✅ GUI · ✅ CLI |
 | Install `openboard` on PATH from inside the app | ❌ `mac/build.sh` links `~/.local/bin/openboard` on local builds; DMG installs get none | ✅ Settings toggle edits user PATH | ❌ `install.sh` copies it to `~/.local/bin` (PATH not edited) |
 
 ## Appendix A — Core capabilities with no (or CLI-only) GUI surface
@@ -270,8 +272,10 @@ binary on all three platforms, and the GUIs above simply don't expose them.
   export/import/apply, and `e<seq>` changes can be restored. Cycle names are not indexed
   by `search.rs`.
 - **Sync feed:** `changes` (with `--follow`, `--connector`), `apply`, hybrid clocks and
-  per-field last-writer-wins are `pub(crate)` in the core — CLI and connectors only. GUIs
-  instead poll `data_version()` once a second.
+  per-field last-writer-wins are `pub(crate)` in the core — CLI and connectors only, and the
+  client–server GUIs' Sync now rides on `sync` rather than exposing these. GUIs instead poll
+  `data_version()` once a second. (The client–server half — `serve`, `connect`, `sync` — is
+  now in every GUI; see the row above.)
 - **Time tracking:** logged time and one running timer per device (`log_time`, `start_timer`,
   `stop_timer`, `list_time` in the CLI, MCP, and C ABI). Deleting an entry (`time-delete`) is on the
   command and the C ABI, not in MCP. Entries sync, export, and can be restored; no GUI shows or starts them.

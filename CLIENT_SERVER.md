@@ -159,6 +159,38 @@ wires it into the apps (the settings screen gains a server URL field; the schedu
 the sync tick). The CLI and MCP keep working against the local cache exactly as they do today —
 that is the point of the cache design.
 
+## In the apps
+
+Each app grows a server and keeps a client sync, without the command line:
+
+- **Linux** — a **Server** row in the Settings modal (and Ctrl K), plus a **Serve and sync…** item
+  in the app menu; the dialog is `dialogs/server.rs`. While a server runs or a client is connected,
+  the once-a-second tick also runs one sync round.
+- **Windows** — Settings gains a **Server** tab (`ServerPanel.cs`, following the Connector tab),
+  the same controls, run off the UI thread.
+- **macOS** — Settings › **Server** (`ServerSettings.swift`), the same two cards, plus a
+  **Serve and sync…** item in the app menu; the typed `ServerBridge` (uniffi) carries the status
+  lines and the report.
+
+The controls are the same everywhere:
+
+- **Serving** — a bind address (default `127.0.0.1:4242`), Start/Stop, and the token (masked in
+  the status, shown on demand; **New token** rotates it — a running server keeps the token it
+  started with until it restarts). The bind is remembered in `connector_state` under the peer
+  `serve`, so it survives restarts; a `0.0.0.0` bind shows the firewall note above.
+- **Connecting** — a server URL and its token: **Connect** saves them and bootstraps an empty
+  board from the server's snapshot; **Reconnect** re-handshakes. **Sync now** runs one round and
+  ends in a report (pushed, pulled, applied, and any older, skipped, refused, renumbered);
+  **Disconnect** forgets the server and resets both cursors — the board's own items stay, and a
+  later Reconnect pushes its history again. The status line shows the device, the server's
+  health, and the pushed and pulled timestamps.
+
+All of it goes through the same core: the process-global serve registry in `core/src/server.rs`
+(`serve_bg`, `info`, `regenerate_token`, the persisted bind), the client half in `core/src/sync.rs`
+(`connect`, `status`, `now`, `disconnect`), and the eight FFI cases `server_info`, `server_start`,
+`server_stop`, `server_regenerate_token`, `sync_connect`, `sync_status`, `sync_now`, and
+`sync_disconnect` — the Mac app the typed `ServerBridge` on top.
+
 ## Design decisions
 
 **No trait extraction.** `ProjectStore` is a struct with ~100 inherent methods and no trait; the
@@ -186,8 +218,9 @@ uses the peer name `server` and reuses the existing accessor instead of adding a
 - **Phase 2 — client sync** (this branch): `openboard connect` / `sync`, bootstrap, cursors,
   push/pull loop — done, with tests for bootstrap, both directions, two clients, conflicts, and
   a dead server.
-- **Phase 3 — app integration**: settings UI for the server URL, sync tick in the scheduler,
-  status in the apps.
+- **Phase 3 — app integration** (this branch): serve and sync from the UI in all three apps —
+  the Server settings, the menu item, and the once-a-second tick carrying the sync round
+  (see *In the apps*).
 - **Phase 4 — attachments**: lazy fetch on demand, upload of new attachments, cache eviction.
 - **Phase 5 — hardening**: TLS/reverse-proxy docs, multiple boards per server, watch-mode push
   (SSE) to replace client polling.
