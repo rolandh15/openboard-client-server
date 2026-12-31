@@ -1572,6 +1572,11 @@ impl ProjectStore {
     pub(crate) fn connection(&self) -> MutexGuard<'_, Connection> {
         self.connection.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
+
+    /// The attachments directory beside the store, when the store is a file.
+    pub(crate) fn attachments_dir(&self) -> Option<&Path> {
+        self.attachments_dir.as_deref()
+    }
 }
 
 fn task_key(connection: &Connection, task: &TaskItem) -> String {

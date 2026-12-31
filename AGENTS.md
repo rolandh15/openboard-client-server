@@ -104,6 +104,11 @@ openboard apply < CHANGES                           apply change lines from anot
                                                     in History
 openboard discard-changes --after SEQ               take back this device's own changes after SEQ
                                                     that were never sent (for sync connectors)
+openboard serve [--bind HOST:PORT] [--token TOKEN]  the server half of a client–server board
+                                                    (CLIENT_SERVER.md): HTTP rpc, changes, apply,
+                                                    snapshot, and attachments over the store; the
+                                                    token comes from --token, OPENBOARD_SERVER_TOKEN,
+                                                    or server.token beside the store
 openboard batch < CALLS                             many calls, one transaction: JSON lines like
                                                     {"tool": "update_task", "args": {"id": "WEB-12", …}};
                                                     "$1.id" is call 1's answer's id; the first failure

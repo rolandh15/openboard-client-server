@@ -92,7 +92,45 @@ pub fn run(mut args: Vec<String>) -> i32 {
             }
             Err(error) => fail(&error.to_string()),
         },
+        Command::Serve(words) => serve_command(&store_path, &store, &words),
         Command::Help | Command::Refused(_) => 0,
+    }
+}
+
+/// `openboard serve [--bind HOST:PORT] [--token TOKEN]`: the server half of a client–server
+/// board. See `CLIENT_SERVER.md`.
+fn serve_command(store_path: &str, store: &std::sync::Arc<ProjectStore>, words: &[String]) -> i32 {
+    let mut bind = String::new();
+    let mut token = None;
+    let mut index = 0;
+    while index < words.len() {
+        match words[index].as_str() {
+            "--bind" | "--token" if index + 1 < words.len() => {
+                if words[index] == "--bind" {
+                    bind = words[index + 1].clone();
+                } else {
+                    token = Some(words[index + 1].clone());
+                }
+                index += 2;
+            }
+            other => {
+                return fail(&format!(
+                    "Unexpected '{other}'. Usage: openboard serve [--bind HOST:PORT] [--token TOKEN]"
+                ));
+            }
+        }
+    }
+    let bind = if bind.is_empty() {
+        std::env::var("OPENBOARD_SERVE_BIND").unwrap_or_else(|_| crate::server::DEFAULT_BIND.to_string())
+    } else {
+        bind
+    };
+    let token = crate::server::resolve_token(std::path::Path::new(store_path), token);
+    eprintln!("token: {token}");
+    store.set_actor("server");
+    match crate::server::serve(store, crate::server::ServeOptions { bind, token }) {
+        Ok(()) => 0,
+        Err(error) => fail(&format!("openboard serve: {error}")),
     }
 }
 
@@ -140,6 +178,7 @@ fn check_command(manifest: &crate::connector::Manifest, command: &Command) -> Re
         Command::Mcp => Err(guard::refuse(manifest, "serve MCP")),
         Command::Connector(_) => Err(guard::refuse(manifest, "add, change, or run connectors")),
         Command::Batch | Command::Help | Command::Refused(_) => Ok(()),
+        Command::Serve(_) => Ok(()),
     }
 }
 

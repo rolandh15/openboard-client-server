@@ -17,6 +17,7 @@ mod git;
 mod model;
 mod restore;
 mod search;
+mod server;
 mod store;
 mod transfer;
 

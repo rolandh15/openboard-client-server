@@ -1882,6 +1882,8 @@ pub enum Command {
     Batch,
     /// `openboard connector …`, its words as given.
     Connector(Vec<String>),
+    /// `openboard serve …`, its words as given.
+    Serve(Vec<String>),
     /// Delete needs `--yes`; without it the command explains instead.
     Refused(String),
 }
@@ -1899,6 +1901,9 @@ pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
     let Some((command, rest)) = args.split_first() else { return Ok(Command::Help) };
     if command == "connector" {
         return Ok(Command::Connector(rest.to_vec()));
+    }
+    if command == "serve" {
+        return Ok(Command::Serve(rest.to_vec()));
     }
     let mut positional = Vec::new();
     let mut options = Map::new();
