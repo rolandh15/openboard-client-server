@@ -69,10 +69,11 @@ extension Report {
 }
 
 /// `String(localized:on:)`, so a format written once takes each argument in place. Not private:
-/// the pane beside this file formats with it too.
+/// the pane beside this file formats with it too. The `locale: nil` names Foundation's init —
+/// without it, this one (a variadic takes zero values) would resolve and recurse forever.
 extension String {
     init(localized format: String, on arguments: CVarArg...) {
-        self.init(String(format: String(localized: format), locale: nil, arguments: arguments))
+        self.init(String(format: String(localized: format, locale: nil), arguments: arguments))
     }
 }
 
