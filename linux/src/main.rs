@@ -104,6 +104,8 @@ pub struct State {
     pub done_days: i64,
     /// Backups keep a copy of the attached files too.
     pub back_up_files: bool,
+    /// A connected board syncs on its own every five minutes.
+    pub auto_sync: bool,
     /// The app icon chosen in Settings, like `columns-dark`.
     pub icon: String,
     /// The code of the language chosen in Settings; empty follows the system.
@@ -147,6 +149,12 @@ pub struct App {
     css: gtk::CssProvider,
     last_css: RefCell<String>,
     pending: Cell<bool>,
+    /// A sync round is running off the main thread.
+    pub syncing: Cell<bool>,
+    /// What the last sync round did, one line, for the Server dialog.
+    pub sync_report: RefCell<Option<String>>,
+    /// The last round's error, when it failed.
+    pub sync_error: RefCell<Option<String>>,
     system: Option<gio::Settings>,
 }
 
@@ -293,7 +301,7 @@ impl App {
         let (width, height) = self.win.default_size();
         let maximized = self.win.is_maximized();
         let text = format!(
-            "size={width}x{height}\nmaximized={maximized}\nswimlanes={swimlanes}\nproject={}\nlist={}\nappearance={}\naccent={}\nsidebar={}\nshow={show}\nbacklog={}\ndense={}\nsolid={}\ndone={}\nbackup_files={}\nicon={}\nlanguage={}\n",
+            "size={width}x{height}\nmaximized={maximized}\nswimlanes={swimlanes}\nproject={}\nlist={}\nappearance={}\naccent={}\nsidebar={}\nshow={show}\nbacklog={}\ndense={}\nsolid={}\ndone={}\nbackup_files={}\nauto_sync={}\nicon={}\nlanguage={}\n",
             s.pid,
             s.list,
             s.appearance,
@@ -304,6 +312,7 @@ impl App {
             s.solid,
             s.done_days,
             s.back_up_files,
+            s.auto_sync,
             s.icon,
             s.language
         );
@@ -470,7 +479,56 @@ impl App {
             let _ = std::fs::remove_file(folder.join(old));
         }
     }
+
+    /// One sync round off the main thread: the Server dialog's "Sync now" and the automatic tick
+    /// both go through here, and the guard keeps the two from overlapping. The report and the
+    /// error land back on the main thread, where the dialog and the board read them.
+    pub fn sync_now(self: &Rc<Self>) {
+        if self.syncing.get() {
+            return;
+        }
+        self.syncing.set(true);
+        let store = self.store.clone();
+        // Captured here, on the main thread: the hop back must name the very context the loop
+        // pumps, and `invoke` (unlike `invoke_local`) is the variant any thread may call.
+        let context = glib::MainContext::default();
+        let a = MainThread(self.clone());
+        std::thread::spawn(move || {
+            // Captures the wrapper whole: capture disjointness would otherwise take only `a.0`,
+            // the `Rc`, which never crosses a thread — only the hop back does.
+            let a = a;
+            store.set_actor("sync");
+            let outcome = openboard_core::sync::sync_once(&store)
+                .map(|report| crate::dialogs::server::report_line(&report))
+                .map_err(|error| error.to_string());
+            context.invoke(move || {
+                // Captures the wrapper whole, as the spawn closure above does: `a.0` alone would
+                // be an `Rc`, and `invoke` demands `Send` even though the closure only ever runs
+                // back on the main thread.
+                let a = a;
+                let a = a.0;
+                a.syncing.set(false);
+                match outcome {
+                    Ok(line) => {
+                        *a.sync_report.borrow_mut() = Some(line);
+                        *a.sync_error.borrow_mut() = None;
+                    }
+                    Err(error) => *a.sync_error.borrow_mut() = Some(error),
+                }
+                a.refresh();
+            });
+        });
+    }
 }
+
+/// A value that only travels from the main thread into a closure `invoke` runs back on the
+/// main thread. `thread::spawn` demands `Send`, and this hop is the whole crossing: the value
+/// leaves on the main thread and comes back on it, never meeting another thread in between.
+struct MainThread<T>(T);
+
+// SAFETY: see the type's comment — the `Rc<App>` inside only crosses via `invoke`, which
+// runs the closure on the main thread that created it.
+unsafe impl<T> Send for MainThread<T> {}
 
 fn window_size(value: &str) -> Option<(i32, i32)> {
     let (width, height) = value.split_once('x')?;
@@ -515,6 +573,7 @@ fn load_settings(state: &mut State, win: &gtk::ApplicationWindow) {
             "solid" => state.solid = value == "true",
             "done" => state.done_days = value.parse().unwrap_or(30),
             "backup_files" => state.back_up_files = value != "false",
+            "auto_sync" => state.auto_sync = value != "false",
             "icon" => state.icon = value.into(),
             "language" => state.language = value.into(),
             _ => {}
@@ -652,6 +711,9 @@ fn build(application: &gtk::Application) {
         css,
         last_css: RefCell::default(),
         pending: Cell::new(false),
+        syncing: Cell::new(false),
+        sync_report: RefCell::default(),
+        sync_error: RefCell::default(),
         system,
     });
 
@@ -747,6 +809,14 @@ fn build(application: &gtk::Application) {
         }
         if ticks.replace(ticks.get() + 1).is_multiple_of(3600) {
             a.back_up_if_due();
+        }
+        // Every five minutes, a connected board converges on its own.
+        if ticks.get().is_multiple_of(300)
+            && a.st.borrow().auto_sync
+            && !a.syncing.get()
+            && openboard_core::sync::load_config(&a.store).is_ok_and(|config| config.is_some())
+        {
+            a.sync_now();
         }
         glib::ControlFlow::Continue
     });

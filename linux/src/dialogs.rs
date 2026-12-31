@@ -3,6 +3,7 @@
 
 mod connector_settings;
 pub(crate) mod links;
+pub(crate) mod server;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -605,6 +606,13 @@ pub fn settings(app: &A) {
             }
         }),
     ));
+    body.append(&field(
+        tr!("Server"),
+        &ui::text_button(tr!("Serve or connect…"), "pill", {
+            let a = app.clone();
+            move || server::show(&a)
+        }),
+    ));
     let folders = ui::hbox(8);
     for (label, folder) in [(tr!("Data folder"), app.data_folder().to_owned()), (tr!("Backups folder"), app.backups())]
     {
@@ -745,7 +753,7 @@ pub fn import(app: &A) {
 
 /// The commands whose title, as shown, contains `query`.
 fn commands(query: &str) -> Vec<Command> {
-    let all: [Command; 11] = [
+    let all: [Command; 12] = [
         (tr!("Work item links"), "Ctrl L", links::show),
         (tr!("New work item"), "Ctrl N", |a| new_task(a, None)),
         (tr!("New project"), "Ctrl Shift N", |a| edit_project(a, None)),
@@ -755,6 +763,7 @@ fn commands(query: &str) -> Vec<Command> {
         (tr!("Hide or show the sidebar"), "Ctrl S", |a| a.toggle_sidebar()),
         (tr!("Settings"), "Ctrl ,", settings),
         (tr!("Configure connectors…"), "", connector_settings::show),
+        (tr!("Serve and sync…"), "", server::show),
         (tr!("Export everything…"), "Ctrl Shift E", |a| export(a, None)),
         (tr!("Import…"), "Ctrl Shift I", import),
     ];
@@ -901,7 +910,7 @@ mod tests {
     fn commands_match_the_shown_title() {
         let titles = |query: &str| commands(query).into_iter().map(|(title, _, _)| title).collect::<Vec<_>>();
         assert_eq!(titles("go to"), ["Go to Home"]);
-        assert_eq!(titles("").len(), 11);
+        assert_eq!(titles("").len(), 12);
         shown_in(Lang::Portuguese, || {
             assert_eq!(titles("INÍCIO"), ["Ir para o Início"]);
             assert!(titles("go to").is_empty());
