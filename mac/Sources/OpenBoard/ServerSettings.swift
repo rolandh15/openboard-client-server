@@ -205,12 +205,12 @@ struct ServerSettings: View {
         let health: String
         if let server = info.health {
             health = server.ok
-                ? (server.feed.map { String(localized: "healthy · feed %lld", on: Int64($0)) } ?? String(localized: "healthy"))
+                ? (server.feed.map { String(localized: "healthy · feed %lld", on: [Int64($0)]) } ?? String(localized: "healthy"))
                 : String(localized: "listening, not answering yet")
         } else {
             health = String(localized: "listening, not answering yet")
         }
-        return String(localized: "Serving on http://%1$@ · %2$@", on: info.addr ?? info.bind, health)
+        return String(localized: "Serving on http://%1$@ · %2$@", on: [info.addr ?? info.bind, health])
     }
 
     private var syncLine: String {
@@ -224,7 +224,7 @@ struct ServerSettings: View {
             health = String(localized: "server not answering")
         }
         return String(localized: "Connected as %@ · %@ · pushed at %lld · pulled at %lld",
-                      on: status.device ?? "", health, Int64(status.push ?? 0), Int64(status.pull ?? 0))
+                      on: [status.device ?? "", health, Int64(status.push ?? 0), Int64(status.pull ?? 0)])
     }
 
     /// A note under Start/Stop when the bind covers every interface, the way the server dialog
@@ -233,7 +233,7 @@ struct ServerSettings: View {
         let bind = info.bind
         guard bind.hasPrefix("0.0.0.0") || bind.hasPrefix("::") || bind == "*" else { return nil }
         let port = bind.split(separator: ":").last.map(String.init) ?? "4242"
-        return String(localized: "Listening on every interface, so other devices reach port %@ through the firewall (for ufw: sudo ufw allow %@/tcp).", on: port, port)
+        return String(localized: "Listening on every interface, so other devices reach port %@ through the firewall (for ufw: sudo ufw allow %@/tcp).", on: [port, port])
     }
 
     private func masked(_ token: String) -> String {

@@ -59,20 +59,21 @@ extension Report {
     /// What one round did, the line the pane shows: pushed, pulled, applied, and the oddities.
     var line: String {
         var text = String(localized: "pushed %lld · pulled %lld · applied %lld",
-                          on: Int64(pushed), Int64(pulled), Int64(applied))
+                          on: [Int64(pushed), Int64(pulled), Int64(applied)])
         for (count, word) in [(older, String(localized: "older")), (skipped, String(localized: "skipped")),
                               (refused, String(localized: "refused")), (renumbered, String(localized: "renumbered"))] where count > 0 {
-            text += String(localized: " · %lld %@", on: Int64(count), word)
+            text += String(localized: " · %lld %@", on: [Int64(count), word])
         }
         return text
     }
 }
 
 /// `String(localized:on:)`, so a format written once takes each argument in place. Not private:
-/// the pane beside this file formats with it too. The `locale: nil` names Foundation's init —
-/// without it, this one (a variadic takes zero values) would resolve and recurse forever.
+/// the pane beside this file formats with it too. The arguments are an array, not a variadic: a
+/// variadic takes zero values, so `String(localized: "text")` — every plain localized string in
+/// the app — would resolve here and recurse forever instead of reaching Foundation's init.
 extension String {
-    init(localized format: String, on arguments: CVarArg...) {
+    init(localized format: String, on arguments: [CVarArg]) {
         self.init(String(format: String(localized: format, locale: nil), arguments: arguments))
     }
 }
