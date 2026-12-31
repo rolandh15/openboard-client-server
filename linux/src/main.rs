@@ -777,8 +777,8 @@ fn main() -> glib::ExitCode {
     l10n::choose(&saved_language());
     assets::load_font();
     // Every window, dialogs too, carries the app id, so the desktop file and window rules match.
-    glib::set_prgname(Some("io.github.igorsyrbu.OpenBoard"));
-    let application = gtk::Application::builder().application_id("io.github.igorsyrbu.OpenBoard").build();
+    glib::set_prgname(Some("io.github.rolandh15.OpenBoard"));
+    let application = gtk::Application::builder().application_id("io.github.rolandh15.OpenBoard").build();
     application.connect_startup(|_| l10n::mirror());
     application.connect_activate(|application| match application.active_window() {
         Some(window) => window.present(),

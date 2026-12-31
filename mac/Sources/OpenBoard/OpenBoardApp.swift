@@ -74,11 +74,11 @@ enum Launch {
         return ProcessInfo.processInfo.environment["APP_STORE"]
     }()
 
-    private static let testSuite = "com.igorsyrbu.openboard.test"
+    private static let testSuite = "com.rolandh15.openboard.test"
 
     /// The app's language setting, in the same place as its other settings.
     static let language = AppLanguage(
-        defaults: defaults, domain: isTest ? testSuite : Bundle.main.bundleIdentifier ?? "com.igorsyrbu.openboard")
+        defaults: defaults, domain: isTest ? testSuite : Bundle.main.bundleIdentifier ?? "com.rolandh15.openboard")
 
     /// Test runs (a store in /tmp) get their own, freshly cleared settings, so they never touch the user's.
     static let defaults: UserDefaults = {

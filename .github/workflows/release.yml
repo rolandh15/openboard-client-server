@@ -142,8 +142,13 @@ jobs:
 
   site:
     needs: linux
-    uses: ./.github/workflows/site.yml
+    runs-on: ubuntu-latest
     permissions:
-      contents: read
-      pages: write
-      id-token: write
+      actions: write
+    steps:
+      # The release runs at the tag's ref, but the github-pages environment only
+      # accepts the default branch; main carries the release's content.
+      - name: Redeploy the site from main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run site.yml -R "$GITHUB_REPOSITORY" --ref main
