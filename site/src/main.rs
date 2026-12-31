@@ -72,7 +72,7 @@ fn index() -> String {
     <a class="button ghost" href="{upstream_site}">The original site ↗</a>
   </div>
   <dl class="facts">
-    <div><dt>Phase</dt><dd>1 of 5 shipped</dd></div>
+    <div><dt>Phase</dt><dd>2 of 5 shipped</dd></div>
     <div><dt>Core</dt><dd>~22.5k lines of Rust</dd></div>
     <div><dt>New deps</dt><dd>zero</dd></div>
     <div><dt>License</dt><dd>MIT, upstream and fork</dd></div>
@@ -161,7 +161,7 @@ $ curl -X POST http://board.local:4242/rpc \
   <h2>The road</h2>
   <ul class="phases">
     <li class="done"><span>Phase 1</span><strong>Server</strong><p><code>openboard serve</code>, the HTTP API, token handling, tests.</p></li>
-    <li><span>Phase 2</span><strong>Client sync</strong><p><code>connect</code> / <code>sync</code>, bootstrap, cursors, the push/pull loop.</p></li>
+    <li class="done"><span>Phase 2</span><strong>Client sync</strong><p><code>connect</code> / <code>sync</code>, bootstrap, cursors, the push/pull loop.</p></li>
     <li><span>Phase 3</span><strong>App integration</strong><p>Server URL in settings, the sync tick in the scheduler, status in the apps.</p></li>
     <li><span>Phase 4</span><strong>Attachments</strong><p>Lazy fetch on demand, upload of new attachments, cache eviction.</p></li>
     <li><span>Phase 5</span><strong>Hardening</strong><p>TLS docs, multiple boards per server, SSE push to replace polling.</p></li>
@@ -193,7 +193,7 @@ $ curl -X POST http://board.local:4242/rpc \
 <footer>
   <p><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="9" rx="1.5"/><rect x="14" y="17" width="7" height="3" rx="1.5"/></svg>
   OpenBoard Client–Server · free software under the MIT license · built on <a href="{upstream}">OpenBoard</a> by Igor Syrbu</p>
-  <p class="fine">Phase 1 of 5 · <a href="{fork}">source</a> · <a href="{upstream_site}">original site</a></p>
+  <p class="fine">Phase 2 of 5 · <a href="{fork}">source</a> · <a href="{upstream_site}">original site</a></p>
 </footer>
 
 <script src="main.js"></script>

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="site/shared/icons/columns-light.png" alt="" width="96" height="96">
+  <img src="linux/icons/columns-light.png" alt="" width="96" height="96">
 </p>
 
 <h1 align="center">OpenBoard</h1>
@@ -9,14 +9,14 @@ A small, native project manager for one person on macOS, Windows, and Linux, wit
 
 <p align="center">
   <a href="https://github.com/igorsyrbu/openboard/releases/latest/download/OpenBoard.dmg">Download for Mac</a> ·
-  <a href="https://github.com/igorsyrbu/openboard/releases/latest/download/OpenBoard-windows-x64.zip">Windows x64</a> ·
-  <a href="https://github.com/igorsyrbu/openboard/releases/latest/download/OpenBoard-windows-arm64.zip">Windows ARM64</a> ·
-  <a href="https://github.com/igorsyrbu/openboard/releases/latest/download/OpenBoard-linux-x86_64.tar.gz">Linux x86_64</a> ·
+  <a href="https://github.com/rolandh15/openboard-client-server/releases/latest/download/OpenBoard-windows-x64.zip">Windows x64</a> ·
+  <a href="https://github.com/rolandh15/openboard-client-server/releases/latest/download/OpenBoard-windows-arm64.zip">Windows ARM64</a> ·
+  <a href="https://github.com/rolandh15/openboard-client-server/releases/latest/download/OpenBoard-linux-x86_64.tar.gz">Linux x86_64</a> ·
   <a href="#build-from-source">Build for Mac</a> ·
   <a href="https://igorsyrbu.github.io/openboard/">Website</a>
 </p>
 
-<p align="center"><img src="site/shared/shots/readme-board.webp" alt="OpenBoard: a project's board in Kanban, with its modules and labels in the sidebar on a lavender theme." width="900"></p>
+<p align="center"><img src="site/readme-board.webp" alt="OpenBoard: a project's board in Kanban, with its modules and labels in the sidebar on a lavender theme." width="900"></p>
 
 No accounts, no cloud, no seats. Your data stays on your computer, in a database with your attached
 files beside it, and you can export the board as JSON whenever you like.
@@ -101,7 +101,8 @@ down, and click **Open Anyway**. You only do this once.
 
 Updates will install themselves in a later release. Until then, download the new DMG from
 [Releases](https://github.com/igorsyrbu/openboard/releases) and replace the app; your data stays
-where it is.
+where it is. This fork's releases carry Linux and Windows; the Mac app comes from upstream's
+releases or from `mac/build.sh` below.
 
 | The whole app | CPU when idle | Memory when idle | Accounts to make |
 | --- | --- | --- | --- |
@@ -132,7 +133,7 @@ build output.
 
 Download `OpenBoard-windows-x64.zip` or
 `OpenBoard-windows-arm64.zip` from
-[Releases](https://github.com/igorsyrbu/openboard/releases), unzip it anywhere, and run
+[Releases](https://github.com/rolandh15/openboard-client-server/releases), unzip it anywhere, and run
 `OpenBoard.exe`. It needs Windows 10 version 2004 or later (Windows 11 for Mica).
 The archive includes the .NET and Windows App SDK runtimes; no separate redistributable is needed.
 `bin\openboard.exe` is the agent command.
@@ -178,7 +179,7 @@ Pop-Location
 The same Rust core with a GTK 4 window, in `linux/`. Ubuntu 24.04 or later (GTK 4.12 or later).
 
 Download `OpenBoard-linux-x86_64.tar.gz` from the
-[Releases page](https://github.com/igorsyrbu/openboard/releases), unpack it, and run
+[Releases page](https://github.com/rolandh15/openboard-client-server/releases), unpack it, and run
 `./install.sh` in the `OpenBoard` folder.
 
 That installs `~/.local/bin/openboard`, a desktop entry, and the icon. The Inter font and the app icons
