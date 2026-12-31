@@ -353,7 +353,7 @@ public enum NewTaskPosition { Top, Bottom }
 
 public enum ThemeTint { Window, Sidebar, Off }
 
-public enum SettingsTab { General, Appearance, Sidebar, Board, Data, Icon, Connectors }
+public enum SettingsTab { General, Appearance, Sidebar, Board, Data, Icon, Connectors, Server }
 
 public enum AppIconStyle { Columns, Roadmap, Checkmark, Stack, Cycle, Forward, Modules, Progress, Checklist, Focus }
 
@@ -369,6 +369,7 @@ public static class SettingTitles
         SettingsTab.Board => L10n.Get("Settings_Tab_Board"),
         SettingsTab.Data => L10n.Get("Settings_Tab_Data"),
         SettingsTab.Connectors => L10n.Get("Settings_Tab_Connectors"),
+        SettingsTab.Server => L10n.Get("Settings_Tab_Server"),
         _ => L10n.Get("Settings_Tab_Icon"),
     };
 

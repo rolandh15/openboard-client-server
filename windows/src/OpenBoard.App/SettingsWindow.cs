@@ -334,6 +334,7 @@ public sealed class SettingsWindow : Window
             SettingsTab.Board => Board(),
             SettingsTab.Data => Data(),
             SettingsTab.Connectors => new FrameworkElement[] { new ConnectorPanel(Model.Store, this) },
+            SettingsTab.Server => new FrameworkElement[] { new ServerPanel(Model.Store) },
             _ => IconPage(),
         })
         {

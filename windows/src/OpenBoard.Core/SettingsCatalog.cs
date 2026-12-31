@@ -26,6 +26,7 @@ public sealed record SettingEntry(string Id, SettingsTab Pane, string Title, str
         SettingsTab.Sidebar => "\uE89F",
         SettingsTab.Board => "\uE8A1",
         SettingsTab.Connectors => "\uE71B",
+        SettingsTab.Server => "\uE774",
         SettingsTab.Data => "\uE8B7",
         _ => "\uE91B",
     };

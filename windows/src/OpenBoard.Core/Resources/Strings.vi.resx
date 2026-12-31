@@ -1384,6 +1384,9 @@ Bật Cài đặt › Chung › «Thêm openboard vào PATH» để dùng lệnh
   <data name="Settings_Tab_Connectors" xml:space="preserve">
     <value>Trình kết nối</value>
   </data>
+  <data name="Settings_Tab_Server" xml:space="preserve">
+    <value>Máy chủ</value>
+  </data>
   <data name="Settings_Section_Agents" xml:space="preserve">
     <value>Tác nhân</value>
   </data>

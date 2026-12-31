@@ -1385,6 +1385,9 @@ Włącz Ustawienia › Ogólne › „Dodaj openboard do PATH”, aby używać g
   <data name="Settings_Tab_Connectors" xml:space="preserve">
     <value>Konektory</value>
   </data>
+  <data name="Settings_Tab_Server" xml:space="preserve">
+    <value>Serwer</value>
+  </data>
   <data name="Settings_Section_Agents" xml:space="preserve">
     <value>Agenci</value>
   </data>

@@ -128,6 +128,17 @@ public sealed class ProjectStore : IDisposable
     public List<Pin> MovePin(string id, int index) => Call<List<Pin>>("move_pin", new { id, index = Index(index) });
 
 
+    public JsonElement ServerInfo() => Call<JsonElement>("server_info", null);
+    public JsonElement ServerStart(string? bind = null, string? token = null, bool regenerate = false) =>
+        Call<JsonElement>("server_start", new { bind, token, regenerate });
+    public JsonElement ServerStop() => Call<JsonElement>("server_stop", null);
+    public JsonElement ServerRegenerateToken() => Call<JsonElement>("server_regenerate_token", null);
+    public JsonElement SyncConnect(string url, string? token) => Call<JsonElement>("sync_connect", new { url, token });
+    public JsonElement SyncStatus() => Call<JsonElement>("sync_status", null);
+    public JsonElement SyncNow() => Call<JsonElement>("sync_now", null);
+    public bool SyncDisconnect() => Call<bool>("sync_disconnect", null);
+
+
     public long DataVersion() => Call<long>("data_version", null);
     public string ExportJson() => Call<string>("export_json", null);
     public string ExportProjectJson(string projectId) => Call<string>("export_project_json", new { project_id = projectId });

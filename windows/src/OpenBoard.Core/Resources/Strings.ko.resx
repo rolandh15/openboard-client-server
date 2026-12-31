@@ -1385,6 +1385,9 @@
   <data name="Settings_Tab_Connectors" xml:space="preserve">
     <value>커넥터</value>
   </data>
+  <data name="Settings_Tab_Server" xml:space="preserve">
+    <value>서버</value>
+  </data>
   <data name="Settings_Section_Agents" xml:space="preserve">
     <value>에이전트</value>
   </data>

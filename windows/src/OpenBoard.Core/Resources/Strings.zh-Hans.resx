@@ -1839,6 +1839,9 @@
     <value>连接器</value>
     <comment>Settings tab</comment>
   </data>
+  <data name="Settings_Tab_Server" xml:space="preserve">
+    <value>服务器</value>
+  </data>
   <data name="Settings_Section_Agents" xml:space="preserve">
     <value>智能体</value>
     <comment>Settings section</comment>
