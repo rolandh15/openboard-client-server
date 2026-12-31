@@ -59,7 +59,7 @@ extension Report {
     /// What one round did, the line the pane shows: pushed, pulled, applied, and the oddities.
     var line: String {
         var text = String(localized: "pushed %lld · pulled %lld · applied %lld",
-                          on: Int64(pushed), on: Int64(pulled), on: Int64(applied))
+                          on: Int64(pushed), Int64(pulled), Int64(applied))
         for (count, word) in [(older, String(localized: "older")), (skipped, String(localized: "skipped")),
                               (refused, String(localized: "refused")), (renumbered, String(localized: "renumbered"))] where count > 0 {
             text += String(localized: " · %lld %@", on: Int64(count), word)
@@ -68,9 +68,23 @@ extension Report {
     }
 }
 
-/// `String(localized:on:)` with Int64, so a format written once takes each argument in place.
-private extension String {
+/// `String(localized:on:)`, so a format written once takes each argument in place. Not private:
+/// the pane beside this file formats with it too.
+extension String {
     init(localized format: String, on arguments: CVarArg...) {
         self.init(String(format: String(localized: format), locale: nil, arguments: arguments))
+    }
+}
+
+extension ServerInfo {
+    /// The pane's state before the first load.
+    init() { self.init(bind: "", token: "", running: false, addr: nil, health: nil) }
+}
+
+extension SyncAnswer {
+    /// The pane's state before the first load.
+    init() {
+        self.init(connected: false, url: nil, device: nil, push: nil, pull: nil, token: nil,
+                  bootstrapped: nil, reconnected: nil, server: nil)
     }
 }

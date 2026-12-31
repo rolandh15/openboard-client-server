@@ -17,7 +17,7 @@ struct ServerSettings: View {
     @ViewState private var note: Note?
     /// What the last round did, shown until the next action.
     @ViewState private var report: Report?
-    @ObservationIgnored private var loaded = false
+    @ViewState private var loaded = false
 
     private struct Note: Identifiable {
         let text: String
@@ -143,15 +143,17 @@ struct ServerSettings: View {
                 if status.connected {
                     Button(String(localized: "Sync now")) {
                         note = nil
-                        let result = await model.syncNow()
-                        switch result {
-                        case .success(let done):
-                            report = done
-                            note = Note(text: String(localized: "Synced."), icon: "checkmark.circle.fill", ok: true)
-                        case .failure(let error):
-                            note = Note(text: error.userMessage, icon: "exclamationmark.triangle.fill", ok: false)
+                        Task {
+                            let result = await model.syncNow()
+                            switch result {
+                            case .success(let done):
+                                report = done
+                                note = Note(text: String(localized: "Synced."), icon: "checkmark.circle.fill", ok: true)
+                            case .failure(let error):
+                                note = Note(text: error.userMessage, icon: "exclamationmark.triangle.fill", ok: false)
+                            }
+                            reload(model)
                         }
-                        reload(model)
                     }
                 }
                 if status.connected {
