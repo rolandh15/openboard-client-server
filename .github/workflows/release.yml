@@ -59,10 +59,10 @@ jobs:
             echo
             echo "**New in this release**"
             echo
-            echo '- \`openboard serve\` — the server: HTTP rpc, changes, apply, snapshot, and attachments over the store; the token from --token, OPENBOARD_SERVER_TOKEN, or server.token beside the store.'
-            echo '- \`openboard connect <url>\` and \`openboard sync\` — the client half: bootstrap from the snapshot, push this device'"'"'s change lines, pull everyone else'"'"'s, per-field last-writer-wins with the losers kept in history; \`sync --loop\` runs it as a daemon.'
-            echo '- The apps: a Server pane in macOS Settings, a Server dialog with Ctrl K on Linux, and a Server tab on Windows — start, stop, bind, token, regenerate, connect, sync now, disconnect — over the same registry the CLI uses.'
-            echo '- The site: a Rust renderer in \`site/\`, published to GitHub Pages.'
+            echo "- \`openboard serve\` — the server: HTTP rpc, changes, apply, snapshot, and attachments over the store; the token from --token, OPENBOARD_SERVER_TOKEN, or server.token beside the store."
+            echo "- \`openboard connect <url>\` and \`openboard sync\` — the client half: bootstrap from the snapshot, push this device's change lines, pull everyone else's, per-field last-writer-wins with the losers kept in history; \`sync --loop\` runs it as a daemon."
+            echo "- The apps: a Server pane in macOS Settings, a Server dialog with Ctrl K on Linux, and a Server tab on Windows — start, stop, bind, token, regenerate, connect, sync now, disconnect — over the same registry the CLI uses."
+            echo "- The site: a Rust renderer in \`site/\`, published to GitHub Pages."
             echo
             echo "**Install**"
             echo
