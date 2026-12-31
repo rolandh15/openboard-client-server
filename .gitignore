@@ -17,3 +17,7 @@
 /.claude/
 /site/clips/
 /mac/tools/rename.sh
+
+# The site renderer output (site/README.md)
+/site/_out/
+/site/target/

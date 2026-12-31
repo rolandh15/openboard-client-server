@@ -1,32 +1,39 @@
-# Website
+# openboard-client-server · site
 
-A landing page and a changelog, plain HTML, CSS, and JavaScript with no build step, showing the app's light
-look: `index.html`, `styles.css`, `main.js` (reveal on scroll), and `theme.js`, a working copy of
-the app's theme editor that recolors a small window.
+A small Rust program that renders the fork's landing page into plain HTML, CSS, and
+JavaScript — no build step on the output side, no framework, no template engine.
+`site build` writes `site/_out/`, which the Pages workflow publishes.
 
-The changelog (`changelog.html`, `changelog.css`, `changelog.js`) draws the GitHub releases' notes
-from `shared/releases.js`. The Pages workflow rewrites that file on every deploy, so a release needs
-no edit here; after editing a published release's notes, run the Site workflow again. To give a
-release a headline, add it to `ABOUT` in `changelog.js`. Every release folds; the latest starts open.
+## Why Rust
 
-## Shared
+The core crate already speaks Rust and ships a `build.rs` that generates the agent
+guide at compile time; the site follows the same pattern. One binary, `cargo run`,
+and the HTML on disk is exactly what the program printed — diffable, reviewable, no
+minifier in the loop.
 
-- `shared/facts.js`: the numbers and links every page shows (version, size, idle CPU and memory,
-  download and repository links). Pages have the same text written in; the script fills elements
-  marked `data-fact` and `data-fact-href`. The Pages workflow sets the version from the latest
-  release.
-- `shared/clips/`: the motion clips, light and dark, as MP4 with a still. `shared/clips.js` plays
-  them (only on screen, never with reduced motion).
-- `shared/shots/`: app screenshots from `mac/tools/snap.sh`, as JPEG at 2000 px wide.
-- `shared/icons/`: the ten app icons as light and dark tiles, from `mac/tools/make_icon --tiles`.
+## Layout
 
-## Preview
-
-```bash
-python3 -m http.server 4173 --directory site
+```
+site/
+  src/main.rs     the whole program: content, markup, and the stylesheet
+  _out/           build output (gitignored), published by the Pages workflow
 ```
 
-Then open http://localhost:4173/.
+## Build and preview
 
-Downloads point at `releases/latest/download/OpenBoard.dmg`, which the release workflow attaches
-to every release, so the links never change.
+```bash
+cd site
+cargo run            # writes _out/
+python3 -m http.server 4173 --directory _out
+```
+
+Then open <http://localhost:4173/>.
+
+## Credits
+
+OpenBoard is by [Igor Syrbu](https://github.com/igorsyrbu) — the original app, its
+Rust core, the native macOS/Windows/Linux clients, the CLI and MCP server, and the
+change-feed replication this fork builds on. This fork adds the client–server layer
+(`openboard serve`, the HTTP API, and the sync design in `CLIENT_SERVER.md`) and its
+own website. The upstream project and its MIT license are credited on the page and
+in the footer of every build.
