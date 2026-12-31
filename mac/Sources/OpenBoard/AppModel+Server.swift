@@ -74,7 +74,7 @@ extension Report {
 /// the app — would resolve here and recurse forever instead of reaching Foundation's init.
 extension String {
     init(localized format: String, on arguments: [CVarArg]) {
-        self.init(String(format: String(localized: format, locale: nil), arguments: arguments))
+        self.init(String(format: String(localized: format), arguments: arguments))
     }
 }
 
