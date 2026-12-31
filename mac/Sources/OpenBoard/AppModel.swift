@@ -95,6 +95,8 @@ final class AppModel {
     let defaults: UserDefaults
     /// Installed connectors: their settings, and the scheduler that runs them while the app is open.
     let connectorHub: ConnectorHub
+    /// Serving this board over HTTP, and connecting to another board's server (CLIENT_SERVER.md).
+    let serverBridge: ServerBridge
     /// Questions put off with Decide Later, by connector and text.
     @ObservationIgnored var putOffQuestions: Set<String> = []
     private(set) var connectors: [ConnectorInfo] = []
@@ -267,6 +269,7 @@ final class AppModel {
         self.storePath = storePath
         self.defaults = defaults
         connectorHub = ConnectorHub(store: store, storePath: storePath)
+        serverBridge = ServerBridge(store: store, storePath: storePath)
         projects = attempt { try store.projects(includeArchived: false) } ?? []
         lastSpaceID = defaults.string(forKey: SettingKey.lastProjectID)
         if defaults.choice(SettingKey.launchPage, default: LaunchPage.lastProject) == .lastProject,

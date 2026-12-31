@@ -9,6 +9,7 @@ extension SettingsTab {
         case .board: String(localized: "Board")
         case .data: String(localized: "Data")
         case .connectors: String(localized: "Connectors")
+        case .server: String(localized: "Server")
         case .icon: String(localized: "Icon")
         }
     }
@@ -21,6 +22,7 @@ extension SettingsTab {
         case .board: "rectangle.split.3x1"
         case .data: "externaldrive"
         case .connectors: "puzzlepiece.extension"
+        case .server: "network"
         case .icon: "app.dashed"
         }
     }
@@ -186,6 +188,17 @@ extension SettingEntry {
         id: "transfer", pane: .data, title: String(localized: "Import and export"),
         keywords: "json move copy another mac migrate")
 
+    // Server
+    static let serverBind = SettingEntry(
+        id: "serverBind", pane: .server, title: String(localized: "Listen on"),
+        keywords: "serve bind address port interface")
+    static let serverToken = SettingEntry(
+        id: "serverToken", pane: .server, title: String(localized: "Token"),
+        keywords: "serve secret password connect")
+    static let serverConnect = SettingEntry(
+        id: "serverConnect", pane: .server, title: String(localized: "Connected server"),
+        keywords: "connect sync url another board")
+
     // Icon
     static let appIconLook = SettingEntry(
         id: SettingKey.appIconLook, pane: .icon, title: String(localized: "Look"), section: appIconSection,
@@ -212,6 +225,7 @@ extension SettingEntry {
         sidebarAutoHides, themeTint, swipeBetweenProjects, sidebarShowsPlanning,
         cardStyle, showTaskID, showPriority, showLabels, showDueDate, showModule, showBacklogColumn, swimlanes, doneWindow,
         dataFile, automaticBackups, backUpAttachments, lastBackup, transfer,
+        serverBind, serverToken, serverConnect,
         appIconLook, appIcon,
     ]
 }

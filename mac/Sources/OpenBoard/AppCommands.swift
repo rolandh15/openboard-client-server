@@ -102,6 +102,8 @@ struct AppCommands: Commands {
             Button("Show Connectors") { model?.showConnectors() }
                 .keyboardShortcut("k", modifiers: [.command, .shift])
                 .disabled(model == nil)
+            Button("Serve and sync…") { model?.showServer() }
+                .disabled(model == nil)
         }
 
         CommandGroup(replacing: .sidebar) {
