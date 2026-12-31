@@ -69,11 +69,14 @@ extension Report {
 }
 
 /// `String(localized:on:)`, so a format written once takes each argument in place. Not private:
-/// the pane beside this file formats with it too. The arguments are an array, not a variadic: a
-/// variadic takes zero values, so `String(localized: "text")` — every plain localized string in
-/// the app — would resolve here and recurse forever instead of reaching Foundation's init.
+/// the pane beside this file formats with it too. Two guards against overload traps: the
+/// arguments are an array, not a variadic (a variadic takes zero values, so every plain
+/// `String(localized: "text")` in the app would resolve here and recurse forever), and the
+/// format is a `String.LocalizationValue` — the type `String(localized:)` really takes. A plain
+/// `String` there picks the LocalizationValue overload and fails to convert; a literal converts
+/// at the call site instead.
 extension String {
-    init(localized format: String, on arguments: [CVarArg]) {
+    init(localized format: String.LocalizationValue, on arguments: [CVarArg]) {
         self.init(String(format: String(localized: format), arguments: arguments))
     }
 }
