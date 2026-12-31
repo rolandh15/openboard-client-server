@@ -203,11 +203,12 @@ struct ServerSettings: View {
     private var serveLine: String {
         guard info.running else { return String(localized: "Not serving.") }
         let health: String
-        if let health = info.health {
-            health.ok ? (health.feed.map { String(localized: "healthy · feed %lld", on: Int64($0)) } ?? String(localized: "healthy"))
+        if let server = info.health {
+            health = server.ok
+                ? (server.feed.map { String(localized: "healthy · feed %lld", on: Int64($0)) } ?? String(localized: "healthy"))
                 : String(localized: "listening, not answering yet")
         } else {
-            String(localized: "listening, not answering yet")
+            health = String(localized: "listening, not answering yet")
         }
         return String(localized: "Serving on http://%1$@ · %2$@", on: info.addr ?? info.bind, health)
     }
