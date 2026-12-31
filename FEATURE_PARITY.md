@@ -22,14 +22,14 @@ in any app; every ❌ below is an absent feature, not a broken one.
 
 ## Summary
 
-Counts generated mechanically from the tables below (150 feature rows; a cell's first
+Counts generated mechanically from the tables below (151 feature rows; a cell's first
 symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
-| macOS | 113 | 17 | 20 | 150 |
-| Windows | 112 | 22 | 16 | 150 |
-| Linux | 39 | 57 | 54 | 150 |
+| macOS | 113 | 17 | 21 | 151 |
+| Windows | 112 | 22 | 17 | 151 |
+| Linux | 39 | 57 | 55 | 151 |
 
 Headline gaps:
 
@@ -255,6 +255,7 @@ Headline gaps:
 | CLI available from shipped install | ✅ app binary itself, via `Contents/Helpers/openboard` symlink | ◐ separate `bin\openboard.exe`; GUI ignores its own argv | ✅ same binary: any argument runs the CLI |
 | MCP server (`openboard mcp`) | ✅ same binary | ✅ `bin\openboard.exe mcp`; Settings buttons copy Windows + WSL commands | ✅ same binary |
 | Sync feed `changes` / `apply` / `batch` | ❌ GUI · ✅ CLI | ❌ GUI · ✅ CLI | ❌ GUI · ✅ CLI |
+| Client–server board: `serve`, `connect`, `sync` (`CLIENT_SERVER.md`) | ❌ GUI · ✅ CLI | ❌ GUI · ✅ CLI | ❌ GUI · ✅ CLI |
 | Install `openboard` on PATH from inside the app | ❌ `mac/build.sh` links `~/.local/bin/openboard` on local builds; DMG installs get none | ✅ Settings toggle edits user PATH | ❌ `install.sh` copies it to `~/.local/bin` (PATH not edited) |
 
 ## Appendix A — Core capabilities with no (or CLI-only) GUI surface

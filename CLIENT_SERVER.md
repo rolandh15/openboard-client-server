@@ -136,14 +136,21 @@ Clients cache downloads locally and fetch lazily; full attachment sync is phase 
 ## Client
 
 ```
-openboard connect <url>        # configure: save url + token, bootstrap if empty
-openboard sync                 # one sync round
-openboard sync --loop          # daemon: sync every few seconds
+openboard connect <url> [--token T]   # configure: save url + token, bootstrap if empty
+openboard connect                     # status: config, cursors, and a health ping
+openboard sync                        # one sync round: push own lines, pull the rest
+openboard sync --loop [--interval N]  # daemon: sync every N seconds (default 5)
 ```
 
-Phase 2 ships the client sync loop; phase 3 wires it into the apps (the settings screen gains a
-server URL field; the scheduler thread gains the sync tick). The CLI and MCP keep working against
-the local cache exactly as they do today — that is the point of the cache design.
+The token comes from `--token`, then `OPENBOARD_SERVER_TOKEN`, then the one a previous connect
+saved for the same URL. A store with data of its own keeps it: the first sync pushes its lines and
+pulls the server's feed from the start, and the feed's own merge settles the rest. Each cursor is
+saved after every batch, so a round that dies half way picks up where it left off.
+
+Phase 2 ships the client sync loop (`core/src/sync.rs`, `openboard connect` / `sync`); phase 3
+wires it into the apps (the settings screen gains a server URL field; the scheduler thread gains
+the sync tick). The CLI and MCP keep working against the local cache exactly as they do today —
+that is the point of the cache design.
 
 ## Design decisions
 
@@ -169,7 +176,9 @@ uses the peer name `server` and reuses the existing accessor instead of adding a
 ## Roadmap
 
 - **Phase 1 — server** (this branch): `openboard serve`, the HTTP API, token handling, tests.
-- **Phase 2 — client sync**: `openboard connect` / `sync`, bootstrap, cursors, push/pull loop.
+- **Phase 2 — client sync** (this branch): `openboard connect` / `sync`, bootstrap, cursors,
+  push/pull loop — done, with tests for bootstrap, both directions, two clients, conflicts, and
+  a dead server.
 - **Phase 3 — app integration**: settings UI for the server URL, sync tick in the scheduler,
   status in the apps.
 - **Phase 4 — attachments**: lazy fetch on demand, upload of new attachments, cache eviction.

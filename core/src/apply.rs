@@ -102,7 +102,7 @@ impl Line {
 }
 
 /// What `apply` did with a batch of lines.
-#[derive(Debug, Default, Serialize, PartialEq, Eq)]
+#[derive(Debug, Default, Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct Summary {
     pub applied: u32,
     pub older: u32,
@@ -114,7 +114,7 @@ pub struct Summary {
     pub refusals: Vec<Refusal>,
 }
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct Refusal {
     pub id: String,
     pub reason: String,

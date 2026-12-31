@@ -19,6 +19,7 @@ mod restore;
 mod search;
 mod server;
 mod store;
+mod sync;
 mod transfer;
 
 pub use attachments::AttachmentCopies;

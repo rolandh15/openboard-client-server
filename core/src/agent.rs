@@ -1884,6 +1884,10 @@ pub enum Command {
     Connector(Vec<String>),
     /// `openboard serve …`, its words as given.
     Serve(Vec<String>),
+    /// `openboard connect …`, its words as given.
+    Connect(Vec<String>),
+    /// `openboard sync …`, its words as given.
+    Sync(Vec<String>),
     /// Delete needs `--yes`; without it the command explains instead.
     Refused(String),
 }
@@ -1904,6 +1908,21 @@ pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
     }
     if command == "serve" {
         return Ok(Command::Serve(rest.to_vec()));
+    }
+    if command == "connect" {
+        // Two commands wear this name: the connector's `connect WEB-12 github "o/r#24"`, whose
+        // first word is an item, and the server half, `connect [URL] [--token …]`, which is bare
+        // (status) or leads with a URL. The first positional word tells them apart.
+        let server_half = rest
+            .iter()
+            .find(|word| !word.starts_with('-'))
+            .is_none_or(|word| word.starts_with("http://") || word.starts_with("https://"));
+        if server_half {
+            return Ok(Command::Connect(rest.to_vec()));
+        }
+    }
+    if command == "sync" {
+        return Ok(Command::Sync(rest.to_vec()));
     }
     let mut positional = Vec::new();
     let mut options = Map::new();
@@ -2955,6 +2974,16 @@ mod tests {
             parse_command(&argv("edit|WEB-3|--notes|--- draft")).unwrap(),
             Command::Tool("update_task", json!({ "id": "WEB-3", "notes": "--- draft" }))
         );
+    }
+
+    #[test]
+    fn connect_tells_the_server_half_from_the_connector() {
+        // Bare, or leading with a URL: the server half — status, or a URL with its token.
+        assert!(matches!(parse_command(&argv("connect")), Ok(Command::Connect(_))));
+        assert!(matches!(parse_command(&argv("connect|http://board.local:4242|--token|abc")), Ok(Command::Connect(_))));
+        // An item and a connector: the connector's outside link, a `connect_task` call.
+        assert!(matches!(parse_command(&argv("connect|WEB-12|github|o/r#24")), Ok(Command::Tool("connect_task", _))));
+        assert!(matches!(parse_command(&argv("sync|--loop|--interval|5")), Ok(Command::Sync(_))));
     }
 
     #[test]

@@ -93,6 +93,8 @@ pub fn run(mut args: Vec<String>) -> i32 {
             Err(error) => fail(&error.to_string()),
         },
         Command::Serve(words) => serve_command(&store_path, &store, &words),
+        Command::Connect(words) => connect_command(&store, &words),
+        Command::Sync(words) => sync_command(&store, &words),
         Command::Help | Command::Refused(_) => 0,
     }
 }
@@ -131,6 +133,96 @@ fn serve_command(store_path: &str, store: &std::sync::Arc<ProjectStore>, words: 
     match crate::server::serve(store, crate::server::ServeOptions { bind, token }) {
         Ok(()) => 0,
         Err(error) => fail(&format!("openboard serve: {error}")),
+    }
+}
+
+/// `openboard connect [URL] [--token TOKEN]`: the client half of a client–server board. With a
+/// URL it saves the server and bootstraps an empty store from it; on its own it shows the status.
+/// See `CLIENT_SERVER.md`.
+fn connect_command(store: &std::sync::Arc<ProjectStore>, words: &[String]) -> i32 {
+    store.set_actor("sync");
+    let mut url = None;
+    let mut token = None;
+    let mut index = 0;
+    while index < words.len() {
+        match words[index].as_str() {
+            "--token" if index + 1 < words.len() => {
+                token = Some(words[index + 1].clone());
+                index += 2;
+            }
+            other if other.starts_with("--") => {
+                return fail(&format!("Unexpected '{other}'. Usage: openboard connect [URL] [--token TOKEN]"));
+            }
+            other if url.is_none() => {
+                url = Some(other.to_string());
+                index += 1;
+            }
+            other => return fail(&format!("Unexpected '{other}'. Usage: openboard connect [URL] [--token TOKEN]")),
+        }
+    }
+    let answer = match url {
+        Some(url) => crate::sync::connect(store, &url, token),
+        None => crate::sync::status(store),
+    };
+    match answer {
+        Ok(value) => {
+            println!("{}", serde_json::to_string_pretty(&value).unwrap_or_default());
+            0
+        }
+        Err(error) => fail(&error.to_string()),
+    }
+}
+
+/// `openboard sync [--loop] [--interval SECONDS]`: one sync round — push this device's lines,
+/// pull the server's — or the daemon that keeps them coming.
+fn sync_command(store: &std::sync::Arc<ProjectStore>, words: &[String]) -> i32 {
+    store.set_actor("sync");
+    let mut looped = false;
+    let mut interval = 5u64;
+    let mut index = 0;
+    while index < words.len() {
+        match words[index].as_str() {
+            "--loop" => {
+                looped = true;
+                index += 1;
+            }
+            "--interval" if index + 1 < words.len() => {
+                interval = words[index + 1].parse().unwrap_or(0);
+                index += 2;
+            }
+            other => {
+                return fail(&format!("Unexpected '{other}'. Usage: openboard sync [--loop] [--interval SECONDS]"));
+            }
+        }
+    }
+    if !looped {
+        return match crate::sync::sync_once(store) {
+            Ok(report) => {
+                println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
+                0
+            }
+            Err(error) => fail(&error.to_string()),
+        };
+    }
+    if interval == 0 {
+        return fail("--interval takes a number of seconds, 1 or more.");
+    }
+    let interval = std::time::Duration::from_secs(interval);
+    eprintln!("openboard syncing every {}s — stop with Ctrl C", interval.as_secs());
+    let mut stdout = std::io::stdout();
+    loop {
+        let line = match crate::sync::sync_once(store) {
+            Ok(report) => serde_json::to_string(&report).unwrap_or_default(),
+            Err(error) => {
+                eprintln!("openboard sync: {error}");
+                std::thread::sleep(interval);
+                continue;
+            }
+        };
+        if writeln!(stdout, "{line}").is_err() || stdout.flush().is_err() {
+            return 0;
+        }
+        std::thread::sleep(interval);
     }
 }
 
@@ -178,7 +270,7 @@ fn check_command(manifest: &crate::connector::Manifest, command: &Command) -> Re
         Command::Mcp => Err(guard::refuse(manifest, "serve MCP")),
         Command::Connector(_) => Err(guard::refuse(manifest, "add, change, or run connectors")),
         Command::Batch | Command::Help | Command::Refused(_) => Ok(()),
-        Command::Serve(_) => Ok(()),
+        Command::Serve(_) | Command::Connect(_) | Command::Sync(_) => Ok(()),
     }
 }
 

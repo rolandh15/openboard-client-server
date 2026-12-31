@@ -66,7 +66,7 @@ pub fn token_file(store_path: &Path) -> PathBuf {
     store_path.parent().unwrap_or_else(|| Path::new(".")).join("server.token")
 }
 
-fn accept_loop(listener: TcpListener, store: Arc<ProjectStore>, token: String) -> std::io::Result<()> {
+pub(crate) fn accept_loop(listener: TcpListener, store: Arc<ProjectStore>, token: String) -> std::io::Result<()> {
     for stream in listener.incoming() {
         match stream {
             Ok(stream) => {
@@ -152,6 +152,9 @@ fn health(store: &Arc<ProjectStore>) -> Response {
             "ok": true,
             "device": store.device().unwrap_or_default(),
             "data_version": store.data_version().unwrap_or_default(),
+            // The feed's head, so a client bootstrap can start its pull cursor here: the
+            // snapshot taken after this answers covers everything up to it.
+            "feed": store.latest_change().unwrap_or(0),
         }),
     )
 }
@@ -517,7 +520,7 @@ mod tests {
         assert!(!all.is_empty());
         let last = all.last().unwrap()["seq"].as_i64().unwrap();
         assert!(changes_lines(port, &token, &format!("?since={last}")).is_empty());
-        assert!(changes_lines(port, &token, &format!("?since=0&limit=1")).len() <= 1);
+        assert!(changes_lines(port, &token, "?since=0&limit=1").len() <= 1);
         std::fs::remove_dir_all(&dir).ok();
     }
 
