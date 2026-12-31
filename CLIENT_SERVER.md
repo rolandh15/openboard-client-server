@@ -80,6 +80,13 @@ The default bind is `127.0.0.1:4242`; pass `--bind 0.0.0.0:4242` (or a specific 
 serve other machines. The token is the only gate, so a non-loopback bind should sit on a trusted
 network or behind TLS.
 
+A non-loopback bind also needs the host's firewall to allow the port. ufw's default INPUT policy
+drops TCP SYNs in silence: ping still answers (ICM is permitted), the host's own curl still works,
+and the client only sees `connection timed out` while the server log shows nothing at all. Allow
+the port on the interface the clients arrive on — `ufw allow in on <iface> proto tcp to any port
+4242`. A client in a VM behind a docker bridge arrives on the bridge interface (e.g. `br-043f…`),
+not `eth0`; check with `ufw status numbered` when a connect times out.
+
 ## Replication model
 
 Clients and the server are peers on the change feed. The server is the *authority* in the sense
