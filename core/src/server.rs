@@ -6,14 +6,17 @@
 //! Clients keep a local [`ProjectStore`] as a cache, replicate through the server, and keep
 //! working offline. See `CLIENT_SERVER.md` for the protocol and the replication model.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use serde_json::{Value, json};
 
+use crate::error::CoreError;
 use crate::model::MAX_ATTACHMENT_BYTES;
 use crate::transfer::ImportMode;
 use crate::{ProjectStore, attachments, db, ffi};
@@ -28,11 +31,127 @@ pub struct ServeOptions {
     pub token: String,
 }
 
-/// Binds the listener and serves until the process is stopped.
+/// Binds the listener and serves until the process is stopped. The apps use [`serve_bg`], which
+/// runs this on its own thread and can stop it again; the command line keeps the blocking form.
 pub fn serve(store: &Arc<ProjectStore>, options: ServeOptions) -> std::io::Result<()> {
     let listener = TcpListener::bind(&options.bind)?;
     eprintln!("openboard serving on http://{}", listener.local_addr()?);
-    accept_loop(listener, store.clone(), options.token)
+    accept_loop(listener, store.clone(), options.token, None)
+}
+
+/// The serve half running inside this process, as the apps' Server settings hold it: one server
+/// per process, started and stopped from the UI. [`serve_bg`] registers its handle here, so
+/// [`server_running`] and [`server_stop`] find it however the UI reached it.
+static SERVER: OnceLock<Mutex<Option<ServeHandle>>> = OnceLock::new();
+
+fn registry() -> &'static Mutex<Option<ServeHandle>> {
+    SERVER.get_or_init(|| Mutex::new(None))
+}
+
+/// A running server: what to flag, where it listens, and (when the caller started it) the thread
+/// to join. The registry's copy owns the thread; the handle [`serve_bg`] hands back is a view.
+pub struct ServeHandle {
+    shutdown: Arc<AtomicBool>,
+    addr: String,
+    join: Option<std::thread::JoinHandle<std::io::Result<()>>>,
+}
+
+impl ServeHandle {
+    /// Flags the stop and pokes the listener so `accept` returns; the loop sees the flag and
+    /// ends. Joins the server thread when this handle owns it.
+    pub fn stop(&mut self) {
+        self.shutdown.store(true, Ordering::Relaxed);
+        if let Ok(mut stream) = TcpStream::connect(&self.addr) {
+            stream.set_nodelay(true).ok();
+            let _ = stream.write_all(b"\n");
+        }
+        if let Some(join) = self.join.take() {
+            let _ = join.join();
+        }
+    }
+
+    pub fn addr(&self) -> &str {
+        &self.addr
+    }
+
+    fn view(&self) -> ServeHandle {
+        ServeHandle { shutdown: self.shutdown.clone(), addr: self.addr.clone(), join: None }
+    }
+}
+
+/// Binds the listener and serves on its own thread. The handle joins the process-wide registry,
+/// replacing (and stopping) any server already running here; the returned handle is a view of
+/// the registered one, so [`server_stop`] reaches it from anywhere in the process.
+pub fn serve_bg(store: &Arc<ProjectStore>, options: ServeOptions) -> std::io::Result<ServeHandle> {
+    let listener = TcpListener::bind(&options.bind)?;
+    let addr = listener.local_addr()?.to_string();
+    eprintln!("openboard serving on http://{addr}");
+    let shutdown = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&shutdown);
+    let store = Arc::clone(store);
+    let join = std::thread::spawn(move || accept_loop(listener, store, options.token, Some(flag)));
+    let mut slot = registry().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(mut previous) = slot.take() {
+        previous.stop();
+    }
+    *slot = Some(ServeHandle { shutdown, addr, join: Some(join) });
+    Ok(slot.as_ref().expect("just set").view())
+}
+
+/// Whether this process is serving.
+pub fn server_running() -> bool {
+    registry().lock().map(|slot| slot.is_some()).unwrap_or(false)
+}
+
+/// The address the registered server bound, when one is running.
+pub fn bound_addr() -> Option<String> {
+    registry().lock().ok().and_then(|slot| slot.as_ref().map(|handle| handle.addr().to_string()))
+}
+
+/// Stops the server running in this process, if any.
+pub fn server_stop() {
+    let mut slot = registry().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(mut handle) = slot.take() {
+        handle.stop();
+    }
+}
+
+/// The peer name the serve half keeps its saved bind under, in `connector_state` — device-local
+/// state like the client's server config, under the serve half's own name.
+const SERVE_PEER: &str = "serve";
+
+/// The bind a previous start saved, when there is one, so the UI reopens where it left off.
+pub fn load_bind(store: &ProjectStore) -> Result<Option<String>, CoreError> {
+    let state = store.connector_state(SERVE_PEER.into())?;
+    Ok(state
+        .get("bind")
+        .and_then(|value| serde_json::from_str::<Value>(value).ok())
+        .and_then(|value| value.as_str().map(str::to_string)))
+}
+
+/// Remembers the bind for the next start. Connector state values are JSON, like the client's.
+pub fn save_bind(store: &ProjectStore, bind: &str) -> Result<(), CoreError> {
+    let mut set = HashMap::new();
+    set.insert("bind".into(), serde_json::to_string(bind).unwrap_or_else(|_| "\"\"".into()));
+    store.set_connector_state(SERVE_PEER.into(), set, Vec::new(), false)?;
+    Ok(())
+}
+
+/// What the apps' Server settings render: the saved bind, the token, whether this process is
+/// serving, the address it bound, and — while it is — a health ping of that address.
+pub fn info(store: &ProjectStore) -> Result<Value, CoreError> {
+    let bind = load_bind(store)?.unwrap_or_else(|| DEFAULT_BIND.to_string());
+    let token = resolve_token(store.path(), None);
+    let running = server_running();
+    let addr = if running { bound_addr() } else { None };
+    let health = match &addr {
+        Some(addr) => crate::sync::parse_url(&format!("http://{addr}"))
+            .ok()
+            .and_then(|url| crate::sync::health(&url, &token).ok())
+            .unwrap_or(Value::Null),
+        None => Value::Null,
+    };
+    Ok(json!({ "bind": bind, "token": token, "running": running, "addr": addr, "health": health }))
 }
 
 /// The token for a store: `--token`, then `OPENBOARD_SERVER_TOKEN`, then `server.token` beside
@@ -53,21 +172,42 @@ pub fn resolve_token(store_path: &Path, from_cli: Option<String>) -> String {
         return token.trim().to_string();
     }
     let token = uuid::Uuid::new_v4().simple().to_string();
-    let _ = std::fs::write(&path, &token);
+    write_token(store_path, &token);
+    token
+}
+
+/// A fresh token, written over whatever was there — the UI's "regenerate". A server already
+/// running keeps the token it started with until it restarts.
+pub fn regenerate_token(store_path: &Path) -> String {
+    let token = uuid::Uuid::new_v4().simple().to_string();
+    write_token(store_path, &token);
+    token
+}
+
+fn write_token(store_path: &Path, token: &str) {
+    let path = token_file(store_path);
+    let _ = std::fs::write(&path, token);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
     }
-    token
 }
 
 pub fn token_file(store_path: &Path) -> PathBuf {
     store_path.parent().unwrap_or_else(|| Path::new(".")).join("server.token")
 }
 
-pub(crate) fn accept_loop(listener: TcpListener, store: Arc<ProjectStore>, token: String) -> std::io::Result<()> {
+pub(crate) fn accept_loop(
+    listener: TcpListener,
+    store: Arc<ProjectStore>,
+    token: String,
+    shutdown: Option<Arc<AtomicBool>>,
+) -> std::io::Result<()> {
     for stream in listener.incoming() {
+        if shutdown.as_ref().is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            break;
+        }
         match stream {
             Ok(stream) => {
                 let store = store.clone();
@@ -347,6 +487,164 @@ fn respond(stream: &mut TcpStream, response: Response) -> std::io::Result<()> {
     stream.flush()
 }
 
+// ——— The Mac app's view of the serve half (UniFFI) ———
+//
+// The Windows app reaches the same functions through `ffi::call`'s dispatch; this bridge gives
+// Swift a typed object the way `ConnectorHub` does, with Records where the C surface returns
+// JSON values. The registry above is what makes a plain object enough: the server lives in the
+// process, not in the bridge.
+
+/// What the Server pane shows: the saved bind, the token, whether this process is serving, the
+/// address it bound, and — while it is — a health ping of that address.
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ServerInfo {
+    pub bind: String,
+    pub token: String,
+    pub running: bool,
+    pub addr: Option<String>,
+    pub health: Option<ServerHealth>,
+}
+
+/// The server's `/health`, typed for the pane's status line.
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ServerHealth {
+    pub ok: bool,
+    pub device: Option<String>,
+    pub feed: Option<i64>,
+    pub data_version: Option<i64>,
+}
+
+/// What `connect` and `status` answer, in one shape: the connect extras (`bootstrapped`,
+/// `reconnected`) are `None` on a plain status, and the masked `token` only on a status.
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SyncAnswer {
+    pub connected: bool,
+    pub url: Option<String>,
+    pub device: Option<String>,
+    pub push: Option<i64>,
+    pub pull: Option<i64>,
+    pub token: Option<String>,
+    pub bootstrapped: Option<bool>,
+    pub reconnected: Option<bool>,
+    pub server: Option<ServerHealth>,
+}
+
+fn server_info_from_value(value: Value) -> ServerInfo {
+    ServerInfo {
+        bind: value.get("bind").and_then(Value::as_str).unwrap_or(DEFAULT_BIND).to_string(),
+        token: value.get("token").and_then(Value::as_str).unwrap_or_default().to_string(),
+        running: value.get("running").and_then(Value::as_bool).unwrap_or(false),
+        addr: value.get("addr").and_then(Value::as_str).map(str::to_string),
+        health: value.get("health").filter(|health| !health.is_null()).map(server_health),
+    }
+}
+
+fn server_health(value: &Value) -> ServerHealth {
+    ServerHealth {
+        ok: value.get("ok").and_then(Value::as_bool).unwrap_or(false),
+        device: value.get("device").and_then(Value::as_str).map(str::to_string),
+        feed: value.get("feed").and_then(Value::as_i64),
+        data_version: value.get("data_version").and_then(Value::as_i64),
+    }
+}
+
+fn sync_answer_from_value(value: Value) -> SyncAnswer {
+    SyncAnswer {
+        connected: value.get("connected").and_then(Value::as_bool).unwrap_or(false),
+        url: value.get("url").and_then(Value::as_str).map(str::to_string),
+        device: value.get("device").and_then(Value::as_str).map(str::to_string),
+        push: value.get("push").and_then(Value::as_i64),
+        pull: value.get("pull").and_then(Value::as_i64),
+        token: value.get("token").and_then(Value::as_str).map(str::to_string),
+        bootstrapped: value.get("bootstrapped").and_then(Value::as_bool),
+        reconnected: value.get("reconnected").and_then(Value::as_bool),
+        server: value.get("server").filter(|server| !server.is_null()).map(server_health),
+    }
+}
+
+/// The serve and client halves as one object for the Mac app, next to the `ConnectorHub` the
+/// connectors ride: start and stop the server, connect to another board's, sync on demand.
+#[cfg_attr(feature = "uniffi", derive(uniffi::Object))]
+pub struct ServerBridge {
+    store: Arc<ProjectStore>,
+    store_path: PathBuf,
+}
+
+#[cfg_attr(feature = "uniffi", uniffi::export)]
+impl ServerBridge {
+    #[cfg_attr(feature = "uniffi", uniffi::constructor)]
+    pub fn new(store: Arc<ProjectStore>, store_path: String) -> Arc<Self> {
+        Arc::new(Self { store, store_path: PathBuf::from(store_path) })
+    }
+
+    /// What the pane renders: the saved bind, the token, and whether this process is serving.
+    pub fn info(&self) -> Result<ServerInfo, CoreError> {
+        Ok(server_info_from_value(info(&self.store)?))
+    }
+
+    /// Starts the server: the given bind (then the saved one, then the default), a fresh token
+    /// when `regenerate`, and the resolved token otherwise. Replaces a server already running.
+    pub fn start(
+        &self,
+        bind: Option<String>,
+        token: Option<String>,
+        regenerate: Option<bool>,
+    ) -> Result<ServerInfo, CoreError> {
+        let bind = bind
+            .map(|bind| bind.trim().to_string())
+            .filter(|bind| !bind.is_empty())
+            .or_else(|| load_bind(&self.store).ok().flatten())
+            .unwrap_or_else(|| DEFAULT_BIND.to_string());
+        if regenerate.unwrap_or(false) {
+            regenerate_token(&self.store_path);
+        }
+        save_bind(&self.store, &bind)?;
+        let token = resolve_token(&self.store_path, token);
+        self.store.set_actor("server");
+        serve_bg(&self.store, ServeOptions { bind, token })
+            .map_err(|error| CoreError::Storage { message: format!("openboard serve: {error}") })?;
+        self.info()
+    }
+
+    /// Stops the server running in this process, if any.
+    pub fn stop(&self) -> Result<ServerInfo, CoreError> {
+        server_stop();
+        self.info()
+    }
+
+    /// A fresh token on disk; a running server keeps the old one until it restarts.
+    pub fn regenerate_token(&self) -> Result<String, CoreError> {
+        Ok(regenerate_token(&self.store_path))
+    }
+
+    /// Saves the server and bootstraps an empty store from it, like `openboard connect`.
+    pub fn sync_connect(&self, url: String, token: Option<String>) -> Result<SyncAnswer, CoreError> {
+        self.store.set_actor("sync");
+        Ok(sync_answer_from_value(crate::sync::connect(&self.store, &url, token)?))
+    }
+
+    /// The stored config, the two cursors, and a health ping, like `openboard connect` alone.
+    pub fn sync_status(&self) -> Result<SyncAnswer, CoreError> {
+        Ok(sync_answer_from_value(crate::sync::status(&self.store)?))
+    }
+
+    /// One sync round: push this device's lines, pull the rest, like `openboard sync`.
+    pub fn sync_now(&self) -> Result<crate::sync::Report, CoreError> {
+        self.store.set_actor("sync");
+        crate::sync::sync_once(&self.store)
+    }
+
+    /// Forgets the server, its token copy, and both cursors. The store's own lines stay.
+    pub fn sync_disconnect(&self) -> Result<bool, CoreError> {
+        self.store.set_actor("sync");
+        crate::sync::disconnect(&self.store)?;
+        Ok(true)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -363,9 +661,24 @@ mod tests {
         let token = "test-token".to_string();
         let serving = token.clone();
         std::thread::spawn(move || {
-            let _ = accept_loop(listener, store, serving);
+            let _ = accept_loop(listener, store, serving, None);
         });
         (port, token)
+    }
+
+    /// The registry is one slot per process and the tests run in parallel threads, so the tests
+    /// that start or stop a server take this lock in turn.
+    static SERVE_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    fn serve_lock() -> std::sync::MutexGuard<'static, ()> {
+        SERVE_TEST_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn free_port() -> u16 {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        port
     }
 
     fn call(port: u16, token: &str, method: &str, path: &str, body: &[u8]) -> (u16, Vec<u8>) {
@@ -541,5 +854,104 @@ mod tests {
         assert_eq!(generated.len(), 32);
         assert_eq!(resolve_token(&store_path, None), generated);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn serve_bg_serves_health_and_stops() {
+        let _lock = serve_lock();
+        let (store, dir) = temp_store("serve-bg");
+        let port = free_port();
+        serve_bg(&store, ServeOptions { bind: format!("127.0.0.1:{port}"), token: "bg-token".into() }).unwrap();
+        assert!(server_running());
+        let info = info(&store).unwrap();
+        assert_eq!(info["running"], json!(true));
+        assert_eq!(info["addr"], json!(format!("127.0.0.1:{port}")));
+        assert_eq!(info["health"]["ok"], json!(true));
+        assert_eq!(call(port, "bg-token", "GET", "/health", &[]).0, 200);
+        // A second start replaces the first; both ports go free once the replacement stops.
+        let other = free_port();
+        serve_bg(&store, ServeOptions { bind: format!("127.0.0.1:{other}"), token: "bg-token".into() }).unwrap();
+        assert_eq!(call(other, "bg-token", "GET", "/health", &[]).0, 200);
+        server_stop();
+        assert!(!server_running());
+        assert!(bound_addr().is_none());
+        TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();
+        TcpListener::bind(format!("127.0.0.1:{other}")).unwrap();
+        drop(dir);
+    }
+
+    #[test]
+    fn bind_and_token_are_remembered() {
+        let _lock = serve_lock();
+        let (store, dir) = temp_store("serve-bind");
+        assert_eq!(load_bind(&store).unwrap(), None);
+        save_bind(&store, "0.0.0.0:4242").unwrap();
+        assert_eq!(load_bind(&store).unwrap().as_deref(), Some("0.0.0.0:4242"));
+        let info = info(&store).unwrap();
+        assert_eq!(info["bind"], json!("0.0.0.0:4242"));
+        assert_eq!(info["running"], json!(false));
+        let token = info["token"].as_str().unwrap().to_string();
+        assert_eq!(token.len(), 32);
+        // The token file appeared beside the store, and resolve reads it back.
+        assert_eq!(resolve_token(store.path(), None), token);
+        let second = regenerate_token(store.path());
+        assert_ne!(second, token);
+        assert_eq!(resolve_token(store.path(), None), second);
+        drop(dir);
+    }
+
+    #[test]
+    fn bridge_starts_stops_and_syncs() {
+        let _lock = serve_lock();
+        let (store, dir) = temp_store("serve-bridge");
+        let port = free_port();
+        let bridge = ServerBridge::new(store.clone(), dir.join("OpenBoard.sqlite").to_string_lossy().into_owned());
+        let started =
+            bridge.start(Some(format!("127.0.0.1:{port}")), Some("bridge-token".into()), Some(false)).unwrap();
+        assert!(started.running);
+        assert_eq!(started.addr.as_deref(), Some(format!("127.0.0.1:{port}").as_str()));
+        assert_eq!(started.health.as_ref().map(|health| health.ok), Some(true));
+        let url = format!("http://127.0.0.1:{port}");
+        let answer = bridge.sync_connect(url.clone(), Some("bridge-token".into())).unwrap();
+        assert!(answer.connected);
+        let report = bridge.sync_now().unwrap();
+        assert!(report.push >= answer.push.unwrap_or(0));
+        assert!(report.pull >= answer.pull.unwrap_or(0));
+        let status = bridge.sync_status().unwrap();
+        assert!(status.connected);
+        assert!(status.token.is_some());
+        assert!(bridge.sync_disconnect().unwrap());
+        assert!(!bridge.sync_status().unwrap().connected);
+        assert!(!bridge.stop().unwrap().running);
+        drop(dir);
+    }
+
+    #[test]
+    fn ffi_dispatch_reaches_the_server_and_sync() {
+        let _lock = serve_lock();
+        let (store, dir) = temp_store("ffi-server");
+        let port = free_port();
+        let start =
+            ffi::call(&store, "server_start", &json!({ "bind": format!("127.0.0.1:{port}"), "token": "ffi-token" }));
+        assert_eq!(start["ok"]["running"], json!(true));
+        assert_eq!(start["ok"]["bind"], json!(format!("127.0.0.1:{port}")));
+        assert_eq!(ffi::call(&store, "server_info", &json!({}))["ok"]["running"], json!(true));
+        let connected = ffi::call(
+            &store,
+            "sync_connect",
+            &json!({ "url": format!("http://127.0.0.1:{port}"), "token": "ffi-token" }),
+        );
+        assert_eq!(connected["ok"]["connected"], json!(true));
+        let synced = ffi::call(&store, "sync_now", &json!({}));
+        assert!(synced["ok"].get("pushed").is_some());
+        assert_eq!(ffi::call(&store, "sync_status", &json!({}))["ok"]["connected"], json!(true));
+        assert!(ffi::call(&store, "sync_disconnect", &json!({}))["ok"].as_bool().unwrap());
+        assert_eq!(ffi::call(&store, "server_stop", &json!({}))["ok"]["running"], json!(false));
+        let token = ffi::call(&store, "server_regenerate_token", &json!({}));
+        assert!(token["ok"]["token"].as_str().is_some_and(|token| !token.is_empty()));
+        // An unknown method still errors the way it always did.
+        let bad = ffi::call(&store, "server_nope", &json!({}));
+        assert!(bad["error"]["message"].as_str().unwrap().contains("Unknown store method"));
+        drop(dir);
     }
 }

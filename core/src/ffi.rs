@@ -208,7 +208,7 @@ fn answer(result: Result<Result<Value, CoreError>, String>) -> Value {
 
 /// The outer `Result` is a bad call (unknown method, missing or malformed argument); the inner one is
 /// the store's own answer.
-fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<Value, CoreError>, String> {
+fn dispatch(store: &Arc<ProjectStore>, method: &str, args: &Value) -> Result<Result<Value, CoreError>, String> {
     let a = Args(args);
     Ok(match method {
         "project_repository" => to_json(store.project_repository(a.get("project_id")?).map(Option::unwrap_or_default)),
@@ -369,8 +369,53 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
         "log_time" => to_json(store.log_time(a.get("task_id")?, a.get("seconds")?, a.get("note")?)),
         "time_entries" => to_json(store.time_entries(a.get("task_id")?)),
         "delete_time_entry" => to_json(store.delete_time_entry(a.get("id")?)),
+
+        // The server and client halves of a client–server board (CLIENT_SERVER.md), for the
+        // apps' Server settings. The command line reaches the same functions directly.
+        "server_info" => to_json(crate::server::info(store)),
+        "server_start" => server_start(store, &a)?,
+        "server_stop" => {
+            crate::server::server_stop();
+            to_json(crate::server::info(store))
+        }
+        "server_regenerate_token" => to_json(Ok(json!({ "token": crate::server::regenerate_token(store.path()) }))),
+        "sync_connect" => {
+            store.set_actor("sync");
+            let url = a.get::<String>("url")?;
+            to_json(crate::sync::connect(store, &url, a.optional::<String>("token")?))
+        }
+        "sync_status" => to_json(crate::sync::status(store)),
+        "sync_now" => {
+            store.set_actor("sync");
+            to_json(crate::sync::sync_once(store))
+        }
+        "sync_disconnect" => {
+            store.set_actor("sync");
+            to_json(crate::sync::disconnect(store).map(|_| json!(true)))
+        }
         _ => return Err(format!("Unknown store method '{method}'.")),
     })
+}
+
+/// `server_start`'s arguments: an optional bind (the saved one, then the default, when left
+/// out), an optional explicit token, and `regenerate` to hand out a fresh one first.
+fn server_start(store: &Arc<ProjectStore>, a: &Args) -> Result<Result<Value, CoreError>, String> {
+    let bind = a
+        .optional::<String>("bind")?
+        .map(|bind| bind.trim().to_string())
+        .filter(|bind| !bind.is_empty())
+        .or_else(|| crate::server::load_bind(store).ok().flatten())
+        .unwrap_or_else(|| crate::server::DEFAULT_BIND.to_string());
+    if a.optional("regenerate")?.unwrap_or(false) {
+        crate::server::regenerate_token(store.path());
+    }
+    crate::server::save_bind(store, &bind).map_err(|error| error.to_string())?;
+    let token = crate::server::resolve_token(store.path(), a.optional("token")?);
+    store.set_actor("server");
+    match crate::server::serve_bg(store, crate::server::ServeOptions { bind, token }) {
+        Ok(_) => Ok(to_json(crate::server::info(store))),
+        Err(error) => Ok(Err(CoreError::Storage { message: format!("openboard serve: {error}") })),
+    }
 }
 
 struct Args<'a>(&'a Value);

@@ -17,9 +17,9 @@ mod git;
 mod model;
 mod restore;
 mod search;
-mod server;
+pub mod server;
 mod store;
-mod sync;
+pub mod sync;
 mod transfer;
 
 pub use attachments::AttachmentCopies;

@@ -24,6 +24,7 @@ pub struct ProjectStore {
     connection: Mutex<Connection>,
     search_index: Mutex<SearchIndex>,
     actor: Mutex<String>,
+    path: PathBuf,
     attachments_dir: Option<PathBuf>,
 }
 
@@ -54,6 +55,7 @@ impl ProjectStore {
             connection: Mutex::new(connection),
             search_index: Mutex::default(),
             actor: Mutex::new(String::new()),
+            path: PathBuf::from(&path),
             attachments_dir: attachments::dir_for_store(&path),
         }))
     }
@@ -1469,6 +1471,12 @@ impl ProjectStore {
 impl ProjectStore {
     /// Apply only the label edits from the dialog. Leave the machine-local repository
     /// and labels added by other clients alone.
+    /// The store's own path, the file `server.token` and the attachments directory sit beside.
+    /// An in-memory store reports the `:memory:` sentinel it was opened with.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
     pub(crate) fn save_project_labels(
         &self,
         project: Project,

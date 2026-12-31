@@ -238,10 +238,18 @@ pub fn status(store: &ProjectStore) -> Result<Value, CoreError> {
     Ok(answer)
 }
 
+/// The undo of `connect`: forget the server, its token copy, and both cursors. The store's own
+/// lines stay; the server keeps its copies.
+pub fn disconnect(store: &ProjectStore) -> Result<(), CoreError> {
+    store.set_connector_state(PEER.into(), HashMap::new(), Vec::new(), true)?;
+    Ok(())
+}
+
 /// What one sync round did. `applied`, `older`, `skipped`, `refused`, and `renumbered` are what
 /// this store made of the lines it pulled (a refused pushed line counts here too, as the
 /// server's answer says); `push` and `pull` are the cursors after the round.
-#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct Report {
     pub pushed: u32,
     pub pulled: u32,
@@ -345,7 +353,7 @@ fn ndjson(lines: &[Value]) -> Vec<u8> {
     body
 }
 
-fn health(url: &Url, token: &str) -> Result<Value, CoreError> {
+pub(crate) fn health(url: &Url, token: &str) -> Result<Value, CoreError> {
     let body = checked(url, token, "GET", "/health", &[])?;
     serde_json::from_slice(&body).map_err(|_| CoreError::invalid("The server's /health answer is not JSON."))
 }
@@ -484,7 +492,7 @@ mod tests {
         let token = "test-token".to_string();
         let serving = token.clone();
         std::thread::spawn(move || {
-            let _ = crate::server::accept_loop(listener, store, serving);
+            let _ = crate::server::accept_loop(listener, store, serving, None);
         });
         (port, token)
     }
@@ -750,6 +758,22 @@ mod tests {
     #[test]
     fn sync_without_connecting_says_so() {
         let (store, dir) = temp_store("unconnected");
+        let error = sync_once(&store).unwrap_err().to_string();
+        assert!(error.contains("isn't connected"), "{error}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn disconnect_forgets_the_server() {
+        let (store, dir) = temp_store("sync-disconnect");
+        let (port, token) = spawn_server(store.clone());
+        crate::sync::connect(&store, &format!("http://127.0.0.1:{port}"), Some(token)).unwrap();
+        assert!(load_config(&store).unwrap().is_some());
+        disconnect(&store).unwrap();
+        assert!(load_config(&store).unwrap().is_none());
+        let status = status(&store).unwrap();
+        assert_eq!(status["connected"], json!(false));
+        // The store's own lines stayed; only the connection went.
         let error = sync_once(&store).unwrap_err().to_string();
         assert!(error.contains("isn't connected"), "{error}");
         std::fs::remove_dir_all(&dir).ok();
