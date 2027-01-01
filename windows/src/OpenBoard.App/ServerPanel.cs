@@ -24,6 +24,10 @@ internal sealed partial class ServerPanel : UserControl
     private Button tokenShow = null!;
     private readonly TextBlock serveStatus = new() { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
     private Button serveButton = null!;
+    // The two labels Refresh relabels stay put and only their Text changes: replacing a
+    // Button's Content outright made the accent buttons stop taking input (v0.4.2 VM check).
+    private readonly TextBlock serveLabel = Ui.Text("Start serving", 14, FontWeights.SemiBold, Ui.OnAccent);
+    private readonly TextBlock connectLabel = Ui.Text("Connect", 14, FontWeights.SemiBold, Ui.OnAccent);
     private string tokenValue = "";
     private bool tokenShown;
 
@@ -50,7 +54,14 @@ internal sealed partial class ServerPanel : UserControl
 
     private FrameworkElement Serve()
     {
-        serveButton = Ui.Button("Start serving", () => Run(() => store.ServerStart(bind.Text.Trim())), accent: true).Id("server-start");
+        serveButton = Ui.Button("Start serving", () =>
+        {
+            // Read the control on the UI thread: Run hands the lambda to the thread pool,
+            // where TextBox.Text has no affinity and throws (v0.4.3 VM check).
+            var address = bind.Text.Trim();
+            Run(() => store.ServerStart(address));
+        }, accent: true).Id("server-start");
+        serveButton.Content = serveLabel;
         tokenShow = Ui.Button("Show", ToggleToken).Id("server-token-show");
         var fields = Ui.Column(10,
             bind.Id("server-bind"),
@@ -70,10 +81,17 @@ internal sealed partial class ServerPanel : UserControl
 
     private FrameworkElement Client()
     {
-        connectButton = Ui.Button("Connect", () => Run(() => store.SyncConnect(url.Text.Trim(), syncToken.Password.Trim()), result =>
-            message.Text = result.TryGetProperty("bootstrapped", out var bootstrapped) && bootstrapped.GetBoolean()
-                ? "Connected. This board downloaded the server's whole history first."
-                : "Connected."), accent: true).Id("server-connect");
+        connectButton = Ui.Button("Connect", () =>
+        {
+            // Read the controls on the UI thread, before the hop (see Serve).
+            var address = url.Text.Trim();
+            var secret = syncToken.Password.Trim();
+            Run(() => store.SyncConnect(address, secret), result =>
+                message.Text = result.TryGetProperty("bootstrapped", out var bootstrapped) && bootstrapped.GetBoolean()
+                    ? "Connected. This board downloaded the server's whole history first."
+                    : "Connected.");
+        }, accent: true).Id("server-connect");
+        connectButton.Content = connectLabel;
         var fields = Ui.Column(10,
             Ui.Row(10, url.Id("server-url"), syncToken.Id("server-sync-token")),
             syncStatus.Id("server-sync-status"),
@@ -114,12 +132,12 @@ internal sealed partial class ServerPanel : UserControl
             tokenValue = Str(info, "token") ?? "";
             token.Text = tokenShown ? tokenValue : Mask(tokenValue);
             var running = info.TryGetProperty("running", out var value) && value.GetBoolean();
-            serveButton.Content = Ui.Text(running ? "Stop" : "Start serving", 14);
+            serveLabel.Text = running ? "Stop" : "Start serving";
             serveStatus.Text = ServeLine(info, running);
 
             var sync = store.SyncStatus();
             var connected = sync.TryGetProperty("connected", out var answer) && answer.GetBoolean();
-            connectButton.Content = Ui.Text(connected ? "Reconnect" : "Connect", 14);
+            connectLabel.Text = connected ? "Reconnect" : "Connect";
             if (!urlFocused) url.Text = Str(sync, "url") ?? "";
             syncToken.PlaceholderText = connected ? $"Saved · {Str(sync, "token")}" : "The server's token";
             syncStatus.Text = SyncLine(sync, connected);
